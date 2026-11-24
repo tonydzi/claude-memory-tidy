@@ -1,0 +1,22 @@
+{
+  "name": "memory-tidy",
+  "version": "1.0.0",
+  "description": "Keep Claude Code's always-loaded MEMORY.md under the harness cutoff: size and orphan checks, verbatim folding of whole topics into sub-index files, a nightly job that calls the model only when there is real work.",
+  "author": {
+    "name": "Anton Dziatkovskii / Palo Alto AI Research Lab",
+    "url": "https://github.com/tonydzi"
+  },
+  "homepage": "https://github.com/tonydzi/claude-memory-tidy",
+  "repository": "https://github.com/tonydzi/claude-memory-tidy",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "memory",
+    "memory-md",
+    "agent-skills",
+    "context-engineering"
+  ],
+  "skills": [
+    "./skills/"
+  ]
+}

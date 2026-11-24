@@ -166,7 +166,14 @@ python3 tests/test_memory_tidy.py                        # 37 checks, no LLM, no
 sh ~/.claude/scripts/memory_tidy.sh --dry-run
 ```
 
-Optional: install it as an agent skill so you can just say `/memory-tidy`.
+Optional: install it as an agent skill so you can just say `/memory-tidy`. In Claude Code, as a plugin:
+
+```
+/plugin marketplace add tonydzi/claude-memory-tidy
+/plugin install memory-tidy@memory-tidy
+```
+
+Any agent that reads Agent Skills:
 
 ```bash
 npx skills add tonydzi/claude-memory-tidy

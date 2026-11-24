@@ -1,0 +1,19 @@
+{
+  "name": "memory-tidy",
+  "description": "Memory index hygiene for Claude Code: keeps MEMORY.md short enough that the harness never silently cuts off its end.",
+  "owner": {
+    "name": "Anton Dziatkovskii / Palo Alto AI Research Lab",
+    "url": "https://github.com/tonydzi"
+  },
+  "plugins": [
+    {
+      "name": "memory-tidy",
+      "source": "./",
+      "description": "Size and orphan checker, verbatim topic folding into sub-index files, and a nightly job that calls the model only when there is real work.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Anton Dziatkovskii / Palo Alto AI Research Lab"
+      }
+    }
+  ]
+}
