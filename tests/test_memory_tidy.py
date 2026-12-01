@@ -261,6 +261,69 @@ print("runner")
 rc, out = run(["sh", "-n", os.path.join(SRC, "memory_tidy.sh")])
 check("POSIX sh syntax valid", rc == 0, out[:200])
 
+# Issue #3: the model must be summoned with permission checks ON, with file tools only, confined
+# to the owned memory dirs. A stub `claude` records how the runner called it, so this needs no
+# LLM and no network. It checks the command the runner builds. It does NOT prove that the real
+# CLI enforces those flags: that needs one live run on a logged-in machine. Updated 2026-12-01.
+print("runner: how the model is summoned (issue #3)")
+if os.name == "nt":
+    print("  skip  POSIX-only (memory_tidy.sh does not support Windows)")
+else:
+    tmp = tempfile.mkdtemp(prefix="cmt3-")
+    try:
+        s = fixture(tmp)                       # owns "*": both `mine` and `theirs`
+        shutil.copy(os.path.join(SRC, "memory_tidy.sh"), s)
+        shutil.copy(os.path.join(ROOT, "prompt", "tidy_prompt.tmpl.md"), s)
+        # The runner puts $HOME/.local/bin first on PATH, so a stub there wins over a real CLI.
+        bindir = os.path.join(tmp, "home", ".local", "bin")
+        os.makedirs(bindir)
+        rec = os.path.join(tmp, "claude_call.txt")
+        stub = os.path.join(bindir, "claude")
+        io.open(stub, "w", encoding="utf-8", newline="\n").write("\n".join([
+            "#!/bin/sh",
+            "# Fake CLI: answers the auth probe, then records cwd, argv and stdin. Never calls a model.",
+            "if [ \"${1:-}\" = \"auth\" ]; then echo '{\"loggedIn\": true}'; exit 0; fi",
+            "{ echo \"CWD $(pwd -P)\"",
+            "  for a in \"$@\"; do echo \"ARG $a\"; done",
+            "  echo STDIN; cat; } > \"$CLAUDE_STUB_OUT\"",
+            "exit 0", ""]))
+        os.chmod(stub, 0o755)
+        rc, out = run(["sh", os.path.join(s, "memory_tidy.sh"), "--force"], env={
+            "MACHINE_KEY": "test-machine", "HOME": os.path.join(tmp, "home"),
+            "MEMORY_TIDY_PY": PY, "MEMORY_TIDY_BACKUP": os.path.join(tmp, "bak"),
+            "MEMORY_TIDY_LOG": os.path.join(tmp, "tidy.log"), "CLAUDE_STUB_OUT": rec})
+        called = os.path.exists(rec)
+        check("runner reached the model call", called, "rc=%s %s" % (rc, out[-300:]))
+        body = io.open(rec, encoding="utf-8").read() if called else ""
+        head, _, stdin = body.partition("STDIN\n")
+        args = [l[4:] for l in head.splitlines() if l.startswith("ARG ")]
+        cwd = [os.path.realpath(l[4:]) for l in head.splitlines() if l.startswith("CWD ")]
+
+        def after(flag):
+            """Value that follows `flag` in the recorded argv, or '' when the flag is absent."""
+            i = args.index(flag) if flag in args else -1
+            return args[i + 1] if 0 <= i < len(args) - 1 else ""
+
+        mine = os.path.realpath(os.path.join(tmp, "projects", "mine", "memory"))
+        theirs = os.path.realpath(os.path.join(tmp, "projects", "theirs", "memory"))
+        check("permission checks are NOT skipped",
+              called and "--dangerously-skip-permissions" not in args, str(args))
+        check("run is --restricted", "--restricted" in args, str(args))
+        tools = after("--tools").split(",")
+        check("exactly the five file tools are offered, so no shell and no web tool",
+              sorted(tools) == ["Edit", "Glob", "Grep", "Read", "Write"], str(tools))
+        check("model starts inside an owned memory dir", bool(cwd) and cwd[0] in (mine, theirs), str(cwd))
+        other = theirs if cwd and cwd[0] == mine else mine
+        extra = [os.path.realpath(a) for a in args[args.index("--add-dir") + 1:]] if "--add-dir" in args else None
+        check("every other owned memory dir is added, and nothing else", extra == [other], str(args))
+        check("prompt arrives on stdin, so no file outside the memory dirs has to be readable",
+              "OWNED indexes" in stdin and not any("Follow the instructions in" in a for a in args), stdin[:120])
+        check("prompt tells the model it has no shell", "NO shell" in stdin, stdin[:400])
+        check("prompt carries the guard's findings, so the model does not need to run it",
+              "lonely.md" in stdin, stdin[:600])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
 print("")
 if fails:
     print("RED: %d failing -> %s" % (len(fails), ", ".join(fails)))

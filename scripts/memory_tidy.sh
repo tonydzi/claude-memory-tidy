@@ -88,6 +88,9 @@ fi
 
 # 4. RENDER + TIDY ---------------------------------------------------------
 PROMPT="$SCRIPTS/_tidy_prompt.rendered.md"
+# The model gets no shell (see the summon step below), so it cannot run the guard itself.
+# Hand it the guard's current findings instead; the wrapper re-runs the guard in step 5.
+GUARD_NOW=$("$PY" "$GUARD" 2>&1)
 {
   printf 'PATHS (resolved for this machine — %s, %s):\n' "$NODE" "$(uname -s)"
   printf -- '- OWNED indexes (tidy ONLY these):\n'
@@ -95,8 +98,12 @@ PROMPT="$SCRIPTS/_tidy_prompt.rendered.md"
   printf -- '- ARCHIVE for each: <that index dir>/MEMORY-archive.md (NOT auto-loaded; create if absent)\n'
   printf -- '- topic files: <that index dir>/*.md\n'
   printf -- '- HINTS (read first if present): %s/memory-focus-hints.md\n' "$MEMDIR"
-  printf -- '- guard command: MEMORY_GUARD_EXCLUDE="%s" %s %s\n' "$EXCLUDE" "$PY" "$GUARD"
   printf -- '- backup already taken: %s\n' "$BAKDIR"
+  printf -- '- TOOLS: you have Read, Edit, Write, Glob and Grep inside the memory dirs above, and NO shell\n'
+  printf -- '  and no web access. You cannot run the guard. The wrapper runs it after you exit and reports\n'
+  printf -- '  RED if a cap is still broken, so check the caps yourself by reading the files.\n'
+  printf -- '- GUARD findings before this run (one block per owned index):\n'
+  echo "$GUARD_NOW" | sed 's/^/    /'
 } > "$PROMPT.paths"
 awk -v pf="$PROMPT.paths" '/<!-- PATHS_BLOCK -->/{while((getline l < pf)>0) print l; next} {print}' \
     "$TMPL" > "$PROMPT"
@@ -122,13 +129,38 @@ fi
 
 say "tidy needed -- summoning the model ($MODEL, hard timeout ${TIMEOUT}s)."
 # Portable hard timeout: `timeout` is not installed by default on macOS.
-"$PY" - "$TIMEOUT" "$PROMPT" "$MODEL" <<'PYEOF' >> "$LOG" 2>&1
+#
+# PERMISSIONS (issue #3). The run used to pass --dangerously-skip-permissions. Now the harness
+# enforces the boundary instead of a README sentence:
+#   --restricted          no command-running tools and no WebFetch; user, project and local
+#                         settings files are ignored; file tools are confined to the working
+#                         directories; bypassPermissions is refused (wording from `claude --help`)
+#   --tools               only the five file tools exist in the session, so there is no Bash,
+#                         no WebFetch and no WebSearch to ask for
+#   --permission-mode acceptEdits   nobody is there to approve an edit in a headless run
+#   cwd + --add-dir       the working directories are exactly the owned memory dirs
+# The prompt goes in on stdin, so no file outside those dirs has to be readable.
+# What this does NOT do: it does not protect the memory dirs from the model itself (the backup
+# in step 2 and the guard in step 5 are for that). If the model step fails for any reason, e.g. a
+# CLI that rejects these flags, step 5 still runs the guard and reports FAILED unless it is GREEN.
+# Flags seen in `claude --help` of CLI 2.1.286 and 2.1.333. Updated 2026-12-01.
+MEMORY_TIDY_OWNED="$OWNED"; export MEMORY_TIDY_OWNED
+"$PY" - "$TIMEOUT" "$PROMPT" "$MODEL" "$MEMDIR" <<'PYEOF' >> "$LOG" 2>&1
 import subprocess, sys, os
-timeout, prompt, model = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-cmd = ["claude", "-p", "Follow the instructions in %s EXACTLY, step by step." % prompt,
-       "--model", model, "--dangerously-skip-permissions"]
+timeout, prompt, model, memdir = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+# every owned index lives in its own memory dir; the primary one is the cwd, the rest are added
+extra = []
+for line in os.environ.get("MEMORY_TIDY_OWNED", "").splitlines():
+    d = os.path.dirname(line.strip())
+    if d and d != memdir and d not in extra:
+        extra.append(d)
+cmd = ["claude", "-p", "--model", model, "--restricted",
+       "--tools", "Read,Edit,Write,Glob,Grep", "--permission-mode", "acceptEdits"]
+if extra:
+    cmd += ["--add-dir"] + extra          # variadic flag: keep it last
 try:
-    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, start_new_session=True)
+    with open(prompt, "rb") as fh:
+        p = subprocess.Popen(cmd, stdin=fh, cwd=memdir, start_new_session=True)
     sys.exit(p.wait(timeout=timeout))
 except subprocess.TimeoutExpired:
     os.killpg(os.getpgid(p.pid), 9)      # kill the whole tree, not just the parent

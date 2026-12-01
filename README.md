@@ -20,7 +20,7 @@ A small toolkit that keeps Claude Code's memory index (`MEMORY.md`) short enough
 ### Preconditions
 - macOS or Linux with a POSIX `sh` and Python 3 (standard library only, no pip packages). Windows is not supported.
 - The `claude` CLI is needed only for the real tidy step, not for the dry run or tests.
-- Ask the human: whether this machine owns the memory index (or only holds a synced copy of another machine's), and whether they accept that the tidy step runs `claude -p` with `--dangerously-skip-permissions` on their own `MEMORY.md` (see "Trust boundary" in Details).
+- Ask the human: whether this machine owns the memory index (or only holds a synced copy of another machine's), and whether they accept that the tidy step lets a headless `claude -p` session edit the files in their owned memory directories (file tools only, no shell, no web; see "Trust boundary" in Details).
 
 ### Install
 ```bash
@@ -96,13 +96,39 @@ Three tiers, and the only expensive one is the first:
 
 ## Trust boundary
 
-`scripts/memory_tidy.sh` runs a headless Claude session with `--dangerously-skip-permissions`.
-That run reads exactly one input you control, your own `MEMORY.md`, plus the prompt shipped in this
-repo. No issues, pull requests, mail, chat or web content flow into it. If you point it at a memory
-file that untrusted parties can write to, you have removed the boundary this tool relies on.
-Tracked follow-up: scope the run to an allowlist of tools and paths instead of skipping permission
-checks (see the issue labelled `accepted`). Flagged by an automated audit of agent-skill repos
-(issue #2), and the flag was fair.
+`scripts/memory_tidy.sh` runs a headless Claude session with permission checks on. It no longer
+passes `--dangerously-skip-permissions`. The session is started like this:
+
+```
+claude -p --model <model> --restricted --tools Read,Edit,Write,Glob,Grep \
+       --permission-mode acceptEdits [--add-dir <other owned memory dirs>]
+```
+
+- Working directory: the memory directory of the largest owned index. Every other owned memory
+  directory is passed with `--add-dir`. Nothing else is added.
+- `--tools` leaves the session with five file tools. There is no Bash, WebFetch or WebSearch tool
+  to call.
+- `--restricted` is the CLI's own mode for this. Per `claude --help` it removes the command-running
+  tools and WebFetch, ignores user, project and local settings files, confines the file tools to
+  the working directories and refuses `bypassPermissions`.
+- The prompt is piped in on stdin, so no file outside the memory directories has to be readable.
+  The model cannot run the guard, so the wrapper puts the guard's findings into the prompt and
+  runs the guard itself after the model exits.
+
+What is tested and what is not: `tests/test_memory_tidy.py` checks, with a stub `claude`, that the
+wrapper builds exactly this command, starts in an owned memory directory and sends the prompt on
+stdin. It does not prove that the CLI enforces the flags; that is the CLI's job and needs a live
+run to observe. `--restricted` and `--tools` are listed in `claude --help` for CLI 2.1.286 and
+2.1.333; older versions were not checked. If the model step fails for any reason, including a CLI
+that rejects these flags, the wrapper still runs the guard and reports FAILED unless it is GREEN.
+
+What this does not cover: the model can still edit or overwrite any file inside the owned memory
+directories. The local backup (step 2) and the guard (step 5) are the answer to that, not the
+permission flags. If untrusted parties can write to your memory files, their text still reaches
+the model; it now has no shell or network to act with.
+
+Flagged by an automated audit of agent-skill repos (issue #2), and the flag was fair. Changed in
+issue #3.
 
 ## What the tools do
 
