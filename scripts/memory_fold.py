@@ -37,6 +37,9 @@ def write(p, txt):
 
 def main():
     a = sys.argv
+    if "--help" in a or "-h" in a:
+        print(__doc__.strip())
+        return 0
     if "--index" not in a or "--map" not in a:
         print(__doc__)
         return 1
