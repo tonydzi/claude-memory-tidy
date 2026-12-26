@@ -72,9 +72,11 @@ PROCEDURE (do in order):
 7. ⭐ H2 DRIFT CHECK (do this EVERY run — it is what keeps the zone): scan the LIVE index for any domain
    with >=3 related lines and no hub. Found one -> BUILD the hub and fold it NOW (see the H2 mandate).
 8. VERIFY — all gates must pass before you may say GREEN:
-   a) guard: run the guard command from the PATHS block. It MUST print GREEN for every OWNED index
-      (0 over-length, 0 orphans, 0 dead pointers, 0 dups, within caps). Do not finish RED.
-   b) pin-tripwire: run the focus command from the PATHS block; it must report 0 missing pins.
+   a) guard: you have no shell in this run, so you cannot run the guard. Start from the GUARD findings
+      in the PATHS block, then re-read every OWNED index and check the caps by hand: 0 over-length,
+      0 orphans, 0 dead pointers, 0 dups, within caps. The wrapper runs the real guard after you exit
+      and reports RED if you missed one. Do not finish RED.
+   b) pin-tripwire: re-read the HINTS file; no pinned slug it lists as missing may still be absent.
    c) retrieval-regression (only if you folded anything): every folded slug must still be reachable —
       file on disk + listed in a hub file + that hub has a line in the index + its hook is verbatim.
       A fold that loses findability is a FAILED fold: revert it.
