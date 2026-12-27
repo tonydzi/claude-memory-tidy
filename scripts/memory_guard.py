@@ -103,6 +103,9 @@ def check_one(index_path, soft, quiet):
 
 
 def main():
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(__doc__.strip())
+        return 0
     soft, quiet = "--soft" in sys.argv, "--quiet" in sys.argv
     targets = owned_indexes()
     if targets is None:
