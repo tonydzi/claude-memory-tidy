@@ -35,6 +35,23 @@ def write(p, txt):
         f.write(txt)
 
 
+# Claude Code session-load limits, distinct from memory_guard's tighter tidy budgets.
+STARTUP_LINES, STARTUP_BYTES = 200, 25000
+
+
+def report_startup_growth(old_lines, old_bytes, new_index):
+    exceeded = []
+    for before, after, limit, unit in (
+        (old_lines, len(new_index.splitlines()), STARTUP_LINES, "lines"),
+        (old_bytes, len(new_index.encode("utf-8")), STARTUP_BYTES, "UTF-8 bytes"),
+    ):
+        if after > limit and after > before:
+            exceeded.append("%d %s (limit: %d)" % (after, unit, limit))
+    if exceeded:
+        print("advisory: MEMORY.md would grow to %s. Later entries may not load at session start."
+              % "; ".join(exceeded))
+
+
 def main():
     a = sys.argv
     if "--index" not in a or "--map" not in a:
@@ -128,6 +145,7 @@ def main():
 
     print("index: %d -> %d lines" % (len(lines), len(out)))
     if dry:
+        report_startup_growth(len(lines), os.path.getsize(index_p), new_index)
         print("dry-run: nothing written")
         return 0
     for hub, body in hub_texts.items():

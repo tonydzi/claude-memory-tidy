@@ -124,6 +124,10 @@ somewhere else, put that heading verbatim in the mapping file as `"hub_section_m
 is exact, and a marker that does not match is silent: you get a second hub section instead of an
 error.
 
+With `--dry-run`, the fold warns if the proposed index grows beyond 200 lines or 25,000 UTF-8
+bytes. Each limit is checked separately: reducing an oversized index does not warn for the
+measure that shrank. The advisory shows counts, not note text, and does not block the fold.
+
 The split is deliberate: **mechanical work goes to scripts, judgement goes to the model.** Covering 112 orphans is transcription — [scripts/memory_orphan_cover.py](scripts/memory_orphan_cover.py) copies what each note already says about itself. Deciding
 what deserves always-loaded budget is judgement. Sending the first job to an LLM burns tokens and
 invents hooks that drift from the notes.
