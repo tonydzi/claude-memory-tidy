@@ -11,6 +11,7 @@ Not a command. Imported by the other scripts, so copy it together with them.
 """
 import argparse
 import contextlib
+import hashlib
 import io
 import os
 import re
@@ -96,6 +97,17 @@ def covered_notes(mem_dir):
     return out
 
 
+def load_pins():
+    """Names of notes that must keep their line in MEMORY.md: memory_pins.txt next to the scripts,
+    one per line, `.md` optional. No file means no pins. A # starts a comment at the beginning of a
+    line or after a space; inside a name it belongs to the name, as in `c#-tips.md`."""
+    path = os.path.join(HERE, "memory_pins.txt")
+    if not os.path.exists(path):
+        return set()
+    names = {re.split(r"(?:^|\s)#", line, maxsplit=1)[0].strip() for line in read_text(path).splitlines()}
+    return {n if n.endswith(".md") else n + ".md" for n in names if n}
+
+
 def backup_root():
     """A local-only folder for backups: a .bak beside a note would ride along with your sync."""
     if os.environ.get("MEMORY_TIDY_BACKUP"):
@@ -107,6 +119,31 @@ def backup_root():
     else:
         base = os.path.expanduser("~/.local/state")
     return os.path.join(base, "claude-memory-backups")
+
+
+@contextlib.contextmanager
+def only_one(path):
+    """Hold a lock for changing `path` and the files that go with it, or raise ToolError if another
+    run holds it. The system drops the lock when the process ends, so a crash leaves nothing to clean.
+
+    The lock file is empty and lives in the backup folder: next to the notes it would be synced. It
+    guards against a second run on this machine, not against an editor or another machine."""
+    path = os.path.normcase(os.path.realpath(path))
+    folder = backup_root()
+    os.makedirs(folder, exist_ok=True)
+    name = "lock-%s" % hashlib.sha256(path.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    with open(os.path.join(folder, name), "ab") as f:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as err:
+            raise ToolError("another run is changing %s (%s). Nothing written; run again" % (
+                path, err.strerror))
+        yield
 
 
 def write_bytes_atomic(path, data, check=None):

@@ -16,7 +16,7 @@
 # Usage:  sh memory_tidy.sh            # normal run (detectors gate the model)
 #         sh memory_tidy.sh --force    # tidy even if the detectors are quiet
 #         sh memory_tidy.sh --dry-run  # detectors + rendered prompt, never calls the model
-# Exit:   0 ok / 1 setup / 2 verify RED / 3 blocked (logged out, undeclared machine)
+# Exit:   0 ok / 1 setup or a failed detector / 2 verify RED / 3 blocked (logged out, undeclared machine)
 # =============================================================================
 set -u
 
@@ -29,6 +29,9 @@ GUARD="$SCRIPTS/memory_guard.py"
 TMPL="${MEMORY_TIDY_PROMPT:-$SCRIPTS/tidy_prompt.tmpl.md}"
 MODEL="${MEMORY_TIDY_MODEL:-opus}"
 TIMEOUT="${MEMORY_TIDY_TIMEOUT:-900}"
+# 1 = also ask memory_focus.py whether archived notes are in use again. Off by default: it reads
+# your session transcripts and can summon the model on a day the size check would call quiet.
+FOCUS="${MEMORY_TIDY_FOCUS:-0}"
 
 FORCE=0; DRY=0
 for a in "$@"; do
@@ -81,10 +84,23 @@ done
 
 # 3. DETECTORS FIRST -------------------------------------------------------
 "$PY" "$GUARD" --soft >> "$LOG" 2>&1; SOFT_RC=$?
-if [ "$FORCE" -eq 0 ] && [ "$SOFT_RC" -ne 2 ]; then
+FOCUS_RC=0
+if [ "$FOCUS" = 1 ]; then
+  if [ "$DRY" -eq 1 ]; then "$PY" "$SCRIPTS/memory_focus.py" >> "$LOG" 2>&1; FOCUS_RC=$?
+  else "$PY" "$SCRIPTS/memory_focus.py" --apply >> "$LOG" 2>&1; FOCUS_RC=$?; fi
+fi
+BAD=""      # 0 = quiet, 2 = work to do; anything else means that detector knows nothing
+case "$SOFT_RC" in 0|2) ;; *) BAD="memory_guard.py failed (exit $SOFT_RC)" ;; esac
+case "$FOCUS_RC" in 0|2) ;; *) BAD="${BAD:+$BAD, }memory_focus.py failed (exit $FOCUS_RC)" ;; esac
+if [ "$FORCE" -eq 0 ] && [ "$SOFT_RC" -ne 2 ] && [ "$FOCUS_RC" -ne 2 ]; then
+  if [ -n "$BAD" ]; then
+    say "FAILED: $BAD, so this is not a quiet day. See $LOG"
+    count detector_failed "soft=$SOFT_RC focus=$FOCUS_RC"; exit 1
+  fi
   say "quiet day: within budget -- model NOT summoned."
   count skipped_quiet "soft=$SOFT_RC"; exit 0
 fi
+[ -z "$BAD" ] || say "WARNING: $BAD, see $LOG"
 
 # 4. RENDER + TIDY ---------------------------------------------------------
 PROMPT="$SCRIPTS/_tidy_prompt.rendered.md"
@@ -94,7 +110,13 @@ PROMPT="$SCRIPTS/_tidy_prompt.rendered.md"
   echo "$OWNED" | sed 's/^/    /'
   printf -- '- ARCHIVE for each: <that index dir>/MEMORY-archive.md (NOT auto-loaded; create if absent)\n'
   printf -- '- topic files: <that index dir>/*.md\n'
-  printf -- '- HINTS (read first if present): %s/memory-focus-hints.md\n' "$MEMDIR"
+  if [ "$FOCUS" = 1 ]; then
+    printf -- '- HINTS for each (read first if present): <that index dir>/memory-focus-hints.md\n'
+    printf -- '- focus command: %s %s\n' "$PY" "$SCRIPTS/memory_focus.py"
+  else
+    printf -- '- HINTS (read first if present): %s/memory-focus-hints.md\n' "$MEMDIR"
+    printf -- '- focus command: not enabled on this machine, skip step 8b\n'
+  fi
   printf -- '- guard command: MEMORY_GUARD_EXCLUDE="%s" %s %s\n' "$EXCLUDE" "$PY" "$GUARD"
   printf -- '- backup already taken: %s\n' "$BAKDIR"
 } > "$PROMPT.paths"

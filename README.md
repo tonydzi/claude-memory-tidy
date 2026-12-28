@@ -35,6 +35,8 @@ Optional skill: `mkdir -p ~/.claude/skills/memory-tidy && cp skills/memory-tidy/
 ### Configure
 - Edit `~/.claude/scripts/memory_scope.json`: add this machine under `nodes` (key = `MACHINE_KEY` env var or the output of `hostname -s`) with `owns: "*"` for a single machine, or a list of project-dir globs. Put synced copies owned by another machine under `never`. An undeclared machine exits 3 on purpose.
 - Optional env vars read by `memory_tidy.sh`: `MEMORY_TIDY_PY`, `MEMORY_TIDY_LOG`, `MEMORY_TIDY_PROMPT`, `MEMORY_TIDY_MODEL` (default `opus`), `MEMORY_TIDY_TIMEOUT` (default 900), `MEMORY_TIDY_BACKUP`.
+- `MEMORY_TIDY_FOCUS=1` (default off) also runs `memory_focus.py` in `memory_tidy.sh`. It reads the session transcripts, and a candidate calls the model even on a day the index is small.
+- Optional `memory_pins.txt` next to the scripts: names of notes that must keep their line in `MEMORY.md`, one per line. Used by `memory_focus.py` and `memory_fold.py`.
 - Scheduling (launchd or cron) is optional: ask the human first. A sample is `examples/com.example.memory-tidy.plist`.
 
 ### Verify
@@ -43,10 +45,10 @@ python3 tests/test_memory_tidy.py          # from the repo folder; no LLM, no ne
 python3 ~/.claude/scripts/memory_scope.py --explain
 sh ~/.claude/scripts/memory_tidy.sh --dry-run
 ```
-Expected: the test run ends with `GREEN: all tests pass` and exit code 0 (it fails, with a `RED:` line, if a script is broken). The other `tests/test_*.py` files also exit 0 (`test_memory_epistemic.py` ends `26/26 PASS`, `test_memory_epistemic_breaker.py` ends `12/12 PASS`, the rest end `GREEN: all tests pass`). `python3 tests/mutation_check.py` breaks a temporary copy of the scripts on purpose and must end `GREEN: all 20 mutations caught`. `memory_scope.py --explain` lists each index and whether this machine owns it; if it lists none, your Claude Code has no `~/.claude/projects/*/memory/MEMORY.md` yet and the dry run proves nothing. The dry run never calls the model; it prints one of the two lines named in Done-when and exits 0, or exits 3 with `BLOCKED` when this machine is undeclared. Side effects of the dry run: a backup copy of each owned `MEMORY.md` in the backup folder, and `_memory_tidy.log`, `_memory_tidy_usage.jsonl` and `_tidy_prompt.rendered.md` in `~/.claude/scripts/`.
+Expected: the test run ends with `GREEN: all tests pass` and exit code 0 (it fails, with a `RED:` line, if a script is broken). The other `tests/test_*.py` files also exit 0 (`test_memory_epistemic.py` ends `26/26 PASS`, `test_memory_epistemic_breaker.py` ends `12/12 PASS`, the rest end `GREEN: all tests pass`). `python3 tests/mutation_check.py` breaks a temporary copy of the scripts on purpose and must end `GREEN: all 61 mutations caught`. `memory_scope.py --explain` lists each index and whether this machine owns it; if it lists none, your Claude Code has no `~/.claude/projects/*/memory/MEMORY.md` yet and the dry run proves nothing. The dry run never calls the model; it prints one of the two lines named in Done-when and exits 0, or exits 3 with `BLOCKED` when this machine is undeclared. Side effects of the dry run: a backup copy of each owned `MEMORY.md` in the backup folder, and `_memory_tidy.log`, `_memory_tidy_usage.jsonl` and `_tidy_prompt.rendered.md` in `~/.claude/scripts/`.
 
 ### Uninstall / rollback
-Delete the copied files from `~/.claude/scripts/` (`memory_*.py`, `memory_tidy.sh`, `tidy_prompt.tmpl.md`, `memory_scope.json`) and `~/.claude/skills/memory-tidy/` if installed. The real run backs up to a local-only folder first (`~/.local/state/claude-memory-backups` on Linux, `~/Library/Application Support/claude-memory-backups` on macOS); restore from there. If you used `memory_vcs.py`, its histories are in `~/.local/share/memory-vcs`; they hold full copies of your notes, so delete that folder too if you no longer want them. No note is ever deleted.
+Delete the copied files from `~/.claude/scripts/` (`memory_*.py`, `memory_tidy.sh`, `tidy_prompt.tmpl.md`, `memory_scope.json`, `memory_pins.txt`) and `~/.claude/skills/memory-tidy/` if installed. The real run backs up to a local-only folder first (`~/.local/state/claude-memory-backups` on Linux, `~/Library/Application Support/claude-memory-backups` on macOS); restore from there. If you used `memory_vcs.py`, its histories are in `~/.local/share/memory-vcs`; they hold full copies of your notes, so delete that folder too if you no longer want them. No note is ever deleted. If you installed the `memory_author_stamp.py` hook, remove it from `~/.claude/settings.json` before you delete the script.
 
 ### Rules for the agent
 - Run `--dry-run` first. Run the real tidy (no flag) or `--force` only with the human's explicit yes.
@@ -111,6 +113,9 @@ checks (see the issue labelled `accepted`). Flagged by an automated audit of age
 | `memory_guard.py` | **judge**: size, line count, over-length entries, orphans, dead pointers, duplicates, sync-conflicts | no |
 | `memory_orphan_cover.py` | give every orphaned note a pointer in the archive, using the note's own `description:` | no |
 | `memory_fold.py` | move a domain into a hub **verbatim**, then verify every folded slug is still reachable | no |
+| `memory_fold.py --section` | move entries out of a section you name until the index fits, no mapping needed | no |
+| `memory_focus.py` | propose archived notes for the index again when many sessions open them; report pinned notes that fell out | no |
+| `memory_author_stamp.py` | write into a new note which agent and model wrote it; list notes by model | no |
 | `memory_scope.py` | decide which indexes this machine is allowed to write | no |
 | `memory_epistemic.py` | **close** a refuted or superseded note by fields (`status`, `valid_to`, `superseded_by`, `refuted_by`) in **every copy**, never by rewriting; lint for closures the machine cannot see; Book of Contradictions | no |
 | `memory_vcs.py` | private git history of the notes, kept outside the memory folder: snapshot, log, diff, restore | no |
@@ -124,7 +129,7 @@ somewhere else, put that heading verbatim in the mapping file as `"hub_section_m
 is exact, and a marker that does not match is silent: you get a second hub section instead of an
 error.
 
-With `--dry-run`, the fold warns if the proposed index grows beyond 200 lines or 25,000 UTF-8
+With `--map ... --dry-run`, the fold warns if the proposed index grows beyond 200 lines or 25,000 UTF-8
 bytes. Each limit is checked separately: reducing an oversized index does not warn for the
 measure that shrank. The advisory shows counts, not note text, and does not block the fold.
 
@@ -184,6 +189,23 @@ python3 scripts/memory_vcs.py snapshot --all              # writes only outside 
 python3 scripts/memory_inject_lint.py                     # report
 python3 scripts/memory_conflict_heal.py                   # preview; needs memory_scope.json, or --dir
 python3 scripts/memory_harvest.py --home=-Users-me-app    # preview
+```
+
+## Three tools for a living index
+
+None of them calls a model or the network, and none writes without `--apply`.
+
+* **An archived note is needed again.** `memory_focus.py` counts how many sessions opened each archived
+  note and proposes the frequent ones. [docs/memory-focus.md](docs/memory-focus.md)
+* **A note is wrong, and you want to know what else that model wrote.** `memory_author_stamp.py` signs
+  new notes, as a hook or by hand. [docs/memory-author-stamp.md](docs/memory-author-stamp.md)
+* **The inbox section outgrew the index and nobody has sorted it.** `memory_fold.py --section` moves
+  entries word for word until it fits. [docs/memory-fold-section.md](docs/memory-fold-section.md)
+
+```bash
+python3 scripts/memory_focus.py --dir ~/.claude/projects/-Users-me-app/memory
+python3 scripts/memory_author_stamp.py --report ~/.claude/projects/-Users-me-app/memory
+python3 scripts/memory_fold.py --index MEMORY.md --section "## Inbox"     # preview
 ```
 
 ## Install
@@ -271,10 +293,14 @@ shells out to whatever `claude` CLI you already have; everything else runs offli
 
 ## What is not verified yet
 
-- Windows and Linux: the tools and tests were run on macOS only (Python 3.9 and 3.11).
+- Windows and Linux: the tools and tests were run on macOS only (Python 3.9 and 3.11). In particular, signing notes written by shell commands (`memory_author_stamp.py`) depends on file creation times and was tried only there.
 - `memory_vcs.py` with an old git: only git 2.54 was tried.
 - The Stop hook example in [docs/memory-vcs.md](docs/memory-vcs.md) was not run inside a real session.
-- The four tools added in December 2026 were reviewed by a second agent of the same vendor, not yet by another one.
+- The `memory_author_stamp.py` hook was tested with hand-made hook events, not inside a real session. The `model` field it reads first is taken from the hooks documentation.
+- `memory_focus.py` was run on one real set of transcripts, 798 sessions, where it had nothing to propose. Whether 3 sessions in 14 days is a good threshold is a guess.
+- `memory_tidy.sh` with `MEMORY_TIDY_FOCUS=1` was tested up to the rendered prompt, without calling the model.
+- Four model families read `memory_focus.py`, `memory_author_stamp.py` and `memory_fold.py --section`. DeepSeek had no objection; OpenAI, Google and Qwen did. The confirmed findings are fixed, and the fixes have not been sent back to them.
+- Four model families read the earlier December tools (`memory_vcs`, `memory_inject_lint`, `memory_conflict_heal`, `memory_harvest`). Qwen, DeepSeek and MiniMax had no objection; OpenAI did. Its findings are fixed, and it has not read the last fix.
 
 Found something? The [open issues](https://github.com/tonydzi/claude-memory-tidy/issues) are free to take, and pull requests are welcome.
 

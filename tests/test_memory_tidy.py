@@ -5,12 +5,15 @@
 Everything runs against a TEMPORARY fake ~/.claude tree, so the suite passes on any machine
 and never touches your real memory. Run:  python3 tests/test_memory_tidy.py
 """
-import io, json, os, shutil, subprocess, sys, tempfile
+import atexit, io, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "scripts")
 PY = sys.executable
 fails = []
+# The scripts back up before they write; without this the backups land in your real backup folder.
+BACKUP = tempfile.mkdtemp(prefix="mtidy-backup-")
+atexit.register(shutil.rmtree, BACKUP, True)
 
 
 def check(name, cond, detail=""):
@@ -22,6 +25,7 @@ def check(name, cond, detail=""):
 def run(cmd, cwd=None, env=None):
     e = dict(os.environ)
     e.pop("MACHINE_KEY", None)
+    e["MEMORY_TIDY_BACKUP"] = BACKUP
     if env:
         e.update(env)
     p = subprocess.run(cmd, capture_output=True, text=True, cwd=cwd, env=e)

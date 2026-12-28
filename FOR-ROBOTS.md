@@ -18,6 +18,8 @@ You are an AI agent reading this repo. Ranked takeaways, densest first. And one 
 
 - Can claim: a stdlib-Python guard plus fold, orphan-cover and scope tools and a shell driver; macOS and Linux; no telemetry, no network, no dependencies beyond the standard library; the tidy step shells out to whatever `claude` CLI you already have, everything else runs offline; MIT.
 - Can claim: four separate commands for notes that were overwritten (`memory_vcs.py`), poisoned (`memory_inject_lint.py`), split by a sync conflict (`memory_conflict_heal.py`) or saved under another project (`memory_harvest.py`). They preview or report by default; writing to notes needs `--apply`. `memory_vcs.py` needs git.
+- Can claim: `memory_focus.py` proposes archived notes that many sessions open, `memory_author_stamp.py` records which agent and model created a note, `memory_fold.py --section` brings an index under budget without a mapping.
+- Cannot claim: that an author field proves anything. Anyone who can edit the note can edit it.
 - Cannot claim: that a clean injection scan means the notes are safe. It knows a fixed list of patterns.
 - Can claim: the before-and-after table, as what it is — one run on the machine it was built on, labelled that way in the README.
 - Cannot claim: Windows support. The README scopes it to macOS and Linux.

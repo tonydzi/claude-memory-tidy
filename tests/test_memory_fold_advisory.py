@@ -62,10 +62,12 @@ def sized_index(projected_bytes):
 
 preview("exactly 25,000 bytes stays quiet", sized_index(25000))
 preview("crossing 25,000 bytes warns", sized_index(25001), "25001 UTF-8 bytes (limit: 25000)")
-# The writer uses LF without a BOM; compare its prediction to bytes actually on disk.
-margin = len(HUB_LINE.encode()) - len(SPOKE.encode())
-padded_spoke = (SPOKE.rstrip() + " " * (margin - 1) + "\n").encode()
-crlf_index = sized_index(25001).replace(SPOKE.encode(), padded_spoke)
-preview("normalizing a larger source file does not create byte growth",
-        b"\xef\xbb\xbf" + crlf_index.replace(b"\n", b"\r\n"))
+# Current writer preserves CRLF and BOM. Count exactly the bytes it would write.
+crlf = b"\xef\xbb\xbf" + sized_index(24995).replace(b"\n", b"\r\n")
+preview("CRLF and BOM count toward the startup byte budget", crlf,
+        "25001 UTF-8 bytes (limit: 25000)")
+preview("Unicode line separators in notes are not new physical lines",
+        ("x\u2028x\n" * 100 + SPOKE).encode())
+preview("discarding existing trailing blanks does not count as growth",
+        ("x\n" * 198 + SPOKE + "\n" * 4).encode())
 finish()

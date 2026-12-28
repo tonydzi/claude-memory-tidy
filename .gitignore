@@ -6,3 +6,5 @@ _tidy_prompt.rendered.md
 memory_scope.json
 _memory_epistemic_usage.jsonl
 _memory_inject_baseline.json
+memory_pins.txt
+_memory_focus.json
