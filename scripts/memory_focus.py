@@ -58,8 +58,10 @@ def same(name):
 
 
 def note_path(project):
-    """Pattern for `PROJECT/memory/NAME.md` in a shell command. A name with a space is not found."""
-    return re.compile(r"(?<![\w.-])%s/memory/(?P<name>[^\s\"'`;|&<>/]+\.md)" % re.escape(project))
+    """Pattern for `PROJECT/memory/NAME.md` in a shell command. A name with a space counts only when quoted."""
+    # A space belongs to the name only if a closing quote follows within 200 characters.
+    return re.compile(r"(?<![\w.-])%s/memory/(?P<name>(?:[^\s\"'`;|&<>/]| (?=[^\"'`;|&<>/]{0,200}\.md[\"']))+\.md)"
+                      % re.escape(project))
 
 
 def opened_notes(line, project, path_re):

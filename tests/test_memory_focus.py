@@ -119,6 +119,7 @@ with tempfile.TemporaryDirectory(prefix="mfocus-") as tmp:
         call("Read", {"file_path": "/p/-app/memory/" + apart}), "-app", path_re)[1] == {composed})
     for command, count in (('echo x > "/Users/Jo Smith/p/-app/memory/a.md"', 0), ("echo x >| /p/-app/memory/a.md", 0),
                            ('cat "/Users/Jo Smith/p/-app/memory/a.md" > out', 1),
+                           ('cat "/p/-app/memory/my note.md"', 1), ('echo x > "/p/-app/memory/my note.md"', 0),
                            ("cat /p/-app/memory/a.md", 1), ("echo x > y; cat /p/-app/memory/a.md", 1)):
         got = memory_focus.opened_notes(call("Bash", {"command": command}), "-app", path_re)[1]
         check("%d note(s) opened by: %s" % (count, command), len(got) == count, got)
