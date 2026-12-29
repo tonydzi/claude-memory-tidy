@@ -1,0 +1,43 @@
+name: tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run every test script
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          scripts = sorted(Path("tests").glob("test_*.py"))
+          if not scripts:
+              sys.exit("No tests/test_*.py scripts found")
+          failed = []
+          for script in scripts:
+              print(f"::group::{script.name}", flush=True)
+              result = subprocess.run([sys.executable, str(script)])
+              print("::endgroup::", flush=True)
+              if result.returncode:
+                  failed.append(script.name)
+          if failed:
+              sys.exit("Failed scripts: " + ", ".join(failed))
