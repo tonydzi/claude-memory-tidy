@@ -161,7 +161,7 @@ def refuse(problems):
 
 
 def fold_by_map(index, map_path, dry):
-    """Move the lines a mapping file names. -> exit code."""
+    """Move the entries a mapping file names. -> exit code."""
     folder = os.path.dirname(index.path)
     with open(map_path, encoding="utf-8-sig") as f:
         mapping = json.load(f)
@@ -171,24 +171,37 @@ def fold_by_map(index, map_path, dry):
             slug_to_hub[s if s.endswith(".md") else s + ".md"] = hub
 
     lines, pins = index.lines, load_pins()
-    kept, pinned, moved = [], set(), {h: [] for h in mapping["hubs"]}
-    for l in lines:
-        slug = first_link(l)
-        if l.lstrip().startswith("-") and slug in slug_to_hub and slug in pins:
-            pinned.add(slug)
-            kept.append(l)
-        elif l.lstrip().startswith("-") and slug in slug_to_hub:
-            moved[slug_to_hub[slug]].append(l)   # VERBATIM, byte for byte
+    ends = {entry[0]: entry[-1] + 1 for entry in grouped_entries(lines)}
+    kept, pinned, matched = [], set(), set()
+    entries = {h: [] for h in mapping["hubs"]}
+    i = 0
+    while i < len(lines):
+        slug = first_link(lines[i])
+        if not lines[i].lstrip().startswith("-") or slug not in slug_to_hub:
+            kept.append(lines[i])
+            i += 1
+            continue
+        end = ends.get(i, i + 1)
+        entry = lines[i:end]
+        i = end
+        slugs = {first_link(line) for line in entry}
+        matched.update(slugs)
+        protected = pins & slugs
+        if protected:
+            pinned.update(protected)
+            kept.extend(entry)
         else:
-            kept.append(l)
+            entries[slug_to_hub[slug]].append("\n".join(entry))
 
+    # Check every line, but compare whole entries when retrying an interrupted fold.
+    moved = {h: [line for entry in group for line in entry.split("\n")] for h, group in entries.items()}
     print("fold: %d line(s) into %d hub(s)" % (sum(len(v) for v in moved.values()),
                                                sum(1 for v in moved.values() if v)))
     for h, v in moved.items():
         print("  %-42s %d" % (h, len(v)))
     if pinned:
         print("  kept in place: " + ", ".join("%s (pinned)" % s for s in sorted(pinned)))
-    unmatched = sorted(set(slug_to_hub) - pinned - {first_link(l) for v in moved.values() for l in v})
+    unmatched = sorted(set(slug_to_hub) - matched)
     if unmatched:
         print("  note: %d mapped slug(s) had no live line (already folded/archived): %s"
               % (len(unmatched), ", ".join(unmatched[:6])))
@@ -202,7 +215,7 @@ def fold_by_map(index, map_path, dry):
             "# %s\n\n> Warm sub-index (hub). NOT auto-loaded — the always-loaded MEMORY.md keeps ONE\n"
             "> line pointing here. Hooks below are VERBATIM from the index; detail lives in each note.\n"
             % spec["title"])
-        new = not_in_hub(prior, moved[hub])
+        new = not_in_hub(prior, entries[hub])
         hubs[hub] = (prior, head.rstrip("\n") + "\n\n" + "\n".join(new) + "\n" if new else prior.text)
 
     # A hub that already has its line keeps it: a second one is a duplicate the guard reports.
@@ -241,11 +254,16 @@ def entries_of(lines, heading):
         raise ToolError("%s section named %r. Sections: %s" % (
             "more than one" if at else "no", heading,
             ", ".join(repr(x.strip()) for x in lines if re.match(r"#{1,6}\s", x)) or "none"))
+    return grouped_entries(lines, at[0] + 1, level)
+
+
+def grouped_entries(lines, start=0, level=None):
+    """Group list items with their indented lines, across the index or within one section."""
     out, blank = [], []
-    for i in range(at[0] + 1, len(lines)):
+    for i in range(start, len(lines)):
         line = lines[i]
         mark = re.match(r"(#{1,6})\s", line)
-        if mark and len(mark.group(1)) <= max(2, level):
+        if level is not None and mark and len(mark.group(1)) <= max(2, level):
             break
         if line[:2] in ("- ", "* ", "+ ") and first_link(line):
             out.append([i])

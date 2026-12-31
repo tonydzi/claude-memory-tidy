@@ -146,7 +146,7 @@ MUTATIONS = [
      'with', 'two folds at once lose lines'),
     ("test_memory_fold_budget.py", "memory_fold.py", 'if "\\n%s\\n" % e not in have]', "]",
      "a retry adds the same lines to the hub again"),
-    ("test_memory_fold_budget.py", "memory_fold.py", "slug in slug_to_hub and slug in pins:", "False:",
+    ("test_memory_fold_budget.py", "memory_fold.py", "if protected:", "if False:",
      "the mapping moves a pinned note"),
     ("test_memory_focus.py", "memory_tidy.sh", 'if [ -n "$BAD" ]; then', "if false; then",
      "a failed detector looks like a quiet day"),

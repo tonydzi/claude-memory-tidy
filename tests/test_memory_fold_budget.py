@@ -162,13 +162,25 @@ with tempfile.TemporaryDirectory(prefix="mfold-") as tmp:
     check("--section after a failed index write adds nothing twice", codes == (1, 0)
           and "(n0.md)" not in read(index).decode() and "\n".join(LINES[:3]) in hub
           and all(hub.count("(n%d.md)" % i) == 1 for i in range(3)) and hub.count("## From") == 1, hub)
-    reset()
+    detail = "\n  - a detail under note 3\n\n    more about note 3"
+    reset(INDEX.replace(LINES[3], LINES[3] + detail))
     spec = {"hubs": {"hub-t.md": {"title": "Topic", "hook": "things", "slugs": ["n3", "n4"]}}}
     mapping = write(tmp, "map.json", json.dumps(spec))
     codes = interrupted(["--index", index, "--map", mapping])
     hub = read(mem, "hub-t.md").decode()
     check("--map after a failed index write adds nothing twice", codes == (1, 0)
           and "(n3.md)" not in read(index).decode() and hub.count("(n3.md)") == hub.count("(n4.md)") == 1, hub)
+    check("--map takes all the indented detail with its note, even on retry",
+          LINES[3] + detail in hub and hub.count("a detail under note 3") == 1
+          and "note 3" not in read(index).decode() and LINES[5] in read(index).decode(), hub)
+
+    nested = LINES[3] + "\n  " + LINES[6]
+    reset(INDEX.replace(LINES[6] + "\n", "").replace(LINES[3], nested))
+    write(copy, "memory_pins.txt", "n6\n")
+    rc, out = run("memory_fold.py", "--index", index, "--map", mapping, **env)
+    os.remove(os.path.join(copy, "memory_pins.txt"))
+    check("--map keeps the entire entry when a nested note is pinned",
+          rc == 0 and nested in read(index).decode() and "n6.md (pinned)" in out, out)
 
     reset()
     write(copy, "memory_pins.txt", "n3\n")
