@@ -45,7 +45,7 @@ python3 tests/test_memory_tidy.py          # from the repo folder; no LLM, no ne
 python3 ~/.claude/scripts/memory_scope.py --explain
 sh ~/.claude/scripts/memory_tidy.sh --dry-run
 ```
-Expected: the test run ends with `GREEN: all tests pass` and exit code 0 (it fails, with a `RED:` line, if a script is broken). The other `tests/test_*.py` files also exit 0 (`test_memory_epistemic.py` ends `26/26 PASS`, `test_memory_epistemic_breaker.py` ends `12/12 PASS`, the rest end `GREEN: all tests pass`). `python3 tests/mutation_check.py` breaks a temporary copy of the scripts on purpose and must end `GREEN: all 62 mutations caught`. `memory_scope.py --explain` lists each index and whether this machine owns it; if it lists none, your Claude Code has no `~/.claude/projects/*/memory/MEMORY.md` yet and the dry run proves nothing. The dry run never calls the model; it prints one of the two lines named in Done-when and exits 0, or exits 3 with `BLOCKED` when this machine is undeclared. Side effects of the dry run: a backup copy of each owned `MEMORY.md` in the backup folder, and `_memory_tidy.log`, `_memory_tidy_usage.jsonl` and `_tidy_prompt.rendered.md` in `~/.claude/scripts/`.
+Expected: the test run ends with `GREEN: all tests pass` and exit code 0 (it fails, with a `RED:` line, if a script is broken). The other `tests/test_*.py` files also exit 0 (`test_memory_epistemic.py` ends `26/26 PASS`, `test_memory_epistemic_breaker.py` ends `12/12 PASS`, the rest end `GREEN: all tests pass`). `python3 tests/mutation_check.py` breaks a temporary copy of the scripts on purpose and must end `GREEN: all 63 mutations caught`. `memory_scope.py --explain` lists each index and whether this machine owns it; if it lists none, your Claude Code has no `~/.claude/projects/*/memory/MEMORY.md` yet and the dry run proves nothing. The dry run never calls the model; it prints one of the two lines named in Done-when and exits 0, or exits 3 with `BLOCKED` when this machine is undeclared. Side effects of the dry run: a backup copy of each owned `MEMORY.md` in the backup folder, and `_memory_tidy.log`, `_memory_tidy_usage.jsonl` and `_tidy_prompt.rendered.md` in `~/.claude/scripts/`.
 
 ### Uninstall / rollback
 Delete the copied files from `~/.claude/scripts/` (`memory_*.py`, `memory_tidy.sh`, `tidy_prompt.tmpl.md`, `memory_scope.json`, `memory_pins.txt`) and `~/.claude/skills/memory-tidy/` if installed. The real run backs up to a local-only folder first (`~/.local/state/claude-memory-backups` on Linux, `~/Library/Application Support/claude-memory-backups` on macOS); restore from there. If you used `memory_vcs.py`, its histories are in `~/.local/share/memory-vcs`; they hold full copies of your notes, so delete that folder too if you no longer want them. No note is ever deleted. If you installed the `memory_author_stamp.py` hook, remove it from `~/.claude/settings.json` before you delete the script.
@@ -132,6 +132,11 @@ error.
 With `--map ... --dry-run`, the fold warns if the proposed index grows beyond 200 lines or 25,000 UTF-8
 bytes. Each limit is checked separately: reducing an oversized index does not warn for the
 measure that shrank. The advisory shows counts, not note text, and does not block the fold.
+
+Shelf writers (fold, orphan cover, harvest, conflict heal and an explicit shelf restore or stamp)
+share the local `MEMORY.md` lock for that folder. A concurrent write refuses with a retry message;
+previews do not acquire the lock. This does not lock an editor or another machine. The empty lock
+file stays in the local backup directory rather than in the synced memory folder.
 
 The split is deliberate: **mechanical work goes to scripts, judgement goes to the model.** Covering 112 orphans is transcription — [scripts/memory_orphan_cover.py](scripts/memory_orphan_cover.py) copies what each note already says about itself. Deciding
 what deserves always-loaded budget is judgement. Sending the first job to an LLM burns tokens and

@@ -34,7 +34,7 @@ import sys
 import time
 import unicodedata
 
-from memory_common import (CONFLICT_MARK, ArgParser, ToolError, is_dir_or_denied, utf8_output,
+from memory_common import (CONFLICT_MARK, ArgParser, ToolError, is_dir_or_denied, index_lock, is_shelf_name, utf8_output,
                            write_bytes_atomic)
 
 try:
@@ -296,6 +296,11 @@ def restore(folder, name, rev, apply=False):
     With apply: snapshot the current text, prove that the history can return it byte for byte,
     swap the file, snapshot again. If any step before the swap fails, the note is not touched.
     """
+    with index_lock(folder) if apply and is_shelf_name(name) else contextlib.nullcontext():
+        return restore_locked(folder, name, rev, apply)
+
+
+def restore_locked(folder, name, rev, apply):
     path = os.path.join(folder, name)
     target = show(folder, name, rev)        # read before our own snapshot moves HEAD
     if apply:

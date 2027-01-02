@@ -46,7 +46,7 @@ import shutil
 import sys
 import time
 
-from memory_common import (ArgParser, ToolError, backup_root, link_targets, load_pins, only_one,
+from memory_common import (ArgParser, ToolError, backup_root, link_targets, load_pins, index_lock,
                            utf8_output, write_bytes_atomic)
 from memory_guard import MAX_ENTRY, SOFT_BYTES, SOFT_LINES, first_link
 
@@ -417,7 +417,7 @@ def main(argv=None):
         writes = not args.dry_run if args.map else args.apply
         # Locked from the first read to the last write. Without it, two runs at once could each check
         # the hub, and the second swap would drop the lines the first one had just moved there.
-        with only_one(path) if writes else contextlib.nullcontext():
+        with index_lock(os.path.dirname(path)) if writes else contextlib.nullcontext():
             index = TextFile(path)
             if index.raw is None:
                 raise ToolError("no such index: %s" % index.path)

@@ -146,6 +146,16 @@ def only_one(path):
         yield
 
 
+def index_lock(folder):
+    """The fold lock also guards every shelf in this folder, including the archive and hubs."""
+    return only_one(os.path.join(folder, "MEMORY.md"))
+
+
+def is_shelf_name(name):
+    """Names of index files which share the fold lock."""
+    return name in SHELVES or (name.startswith("hub-") and name.endswith(".md"))
+
+
 def write_bytes_atomic(path, data, check=None):
     """Write through a temp file in the same folder and os.replace.
 
@@ -174,9 +184,16 @@ def write_bytes_atomic(path, data, check=None):
 
 
 def append_lines(path, lines, header=b""):
+    """Append lines under the shared index lock."""
+    with index_lock(os.path.dirname(path)):
+        append_lines_locked(path, lines, header)
+
+
+def append_lines_locked(path, lines, header=b""):
     """Append text lines to a file without touching a byte already in it.
 
-    Keeps the file's own line ending, and refuses if the file changed while we worked.
+    Caller holds the folder's index_lock from the first read. Keeps the file's own line ending,
+    and refuses if the file changed while we worked.
     """
     before = None
     if os.path.exists(path):

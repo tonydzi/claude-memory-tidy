@@ -19,6 +19,7 @@ check("paths, urls and wikilinks are not pointers to a sibling",
       link_targets("[x](../skills/SKILL.md) [y](https://example.com/y.md) [[z]]") == set())
 
 with tempfile.TemporaryDirectory(prefix="mcov-") as tmp:
+    env = {"MEMORY_TIDY_BACKUP": os.path.join(tmp, "backup")}
     mem = os.path.join(tmp, "projects", "demo", "memory")
     index = write(mem, "MEMORY.md", "# Index\n- [Old](old-deploy.md) — x\n- [Up](Upper.md) — x\n")
     write(mem, "old-deploy.md", "text\n")
@@ -30,16 +31,16 @@ with tempfile.TemporaryDirectory(prefix="mcov-") as tmp:
     for name in odd:
         write(mem, name, "text\n")
 
-    rc, out = run("memory_orphan_cover.py", "--index", index, "--dryrun")
+    rc, out = run("memory_orphan_cover.py", "--index", index, "--dryrun", **env)
     check("an unknown flag is refused before any write", rc == 1 and "Nothing was written" in out
           and not os.path.exists(os.path.join(mem, "MEMORY-archive.md")), out)
-    rc, out = run("memory_orphan_cover.py", "--index", index)
+    rc, out = run("memory_orphan_cover.py", "--index", index, **env)
     archive = read(mem, "MEMORY-archive.md").decode("utf-8")
     check("a longer namesake does not hide an orphan", "(deploy.md)" in archive, archive)
     check("a long file name is never cut", "(%s)" % long_name in archive, archive)
     check("a note that is not UTF-8 gets a pointer without garbage",
           "(latin.md)" in archive and "\ufffd" not in archive, archive)
-    rc, out = run("memory_orphan_cover.py", "--index", index)
+    rc, out = run("memory_orphan_cover.py", "--index", index, **env)
     check("the second run finds nothing", "0 orphans" in out, out)
     check("a file name with special characters is covered once, not again on every run",
           set(odd) <= link_targets(archive)

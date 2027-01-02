@@ -26,6 +26,7 @@ Writes with --apply: copies, pointer lines in MEMORY-archive.md, and _harvested.
 Exit: 0 nothing left to do / 2 something is waiting for --apply or for you / 1 error.
 """
 import argparse
+import contextlib
 import datetime
 import fnmatch
 import hashlib
@@ -36,8 +37,8 @@ import sys
 import time
 import unicodedata
 
-from memory_common import (CONFLICT_MARK, HERE, ArgParser, ToolError, append_lines, is_dir_or_denied,
-                           backup_root, covered_notes, utf8_output, write_bytes_atomic)
+from memory_common import (CONFLICT_MARK, HERE, ArgParser, ToolError, append_lines_locked, is_dir_or_denied,
+                           backup_root, covered_notes, index_lock, utf8_output, write_bytes_atomic)
 from memory_orphan_cover import ARCHIVE_HEAD, GENERATED, pointer_line
 
 LEDGER = "_harvested.json"
@@ -228,7 +229,7 @@ def add_pointers(home, lines):
     block = ["", "## Brought home from other project folders %s (memory_harvest.py; "
              "the originals stayed where they were)" % datetime.date.today().isoformat()] + lines
     try:
-        append_lines(archive, block, ARCHIVE_HEAD.encode("utf-8"))
+        append_lines_locked(archive, block, ARCHIVE_HEAD.encode("utf-8"))
     except (ToolError, OSError) as err:
         raise ToolError("%d note(s) copied, but their pointers were not written: %s. Fix that, then "
                         "run memory_orphan_cover.py" % (len(lines), err))
@@ -253,20 +254,21 @@ def main(argv=None):
             raise ToolError("no memory folder: %s" % home)
         if args.apply and args.home in never_list():
             raise ToolError('%s is listed under "never" in memory_scope.json' % args.home)
-        ledger = load_ledger(home)
-        records, skipped, unreadable = collect(root, args.home, args.pattern)
-        classify(records, home, ledger, args.recarry)
-        for name, why in skipped:
-            print("skip      %s: %s" % (name, why))
-        for line in unreadable:
-            print("FAILED: cannot read %s. Fix access and run again" % line, file=sys.stderr)
-        for r in records:
-            arrow = "" if r["dest"] == r["file"] else "  -> " + r["dest"]
-            print("%-9s %s/%s%s" % (r["status"], r["project"], r["file"], arrow))
-        todo = [r for r in records if r["status"] in ("NEW", "DIFFERENT", "CLASH")]
-        human = [r for r in records if r["status"] in ("DIFFERENT", "CLASH", "PARKED")]
-        if args.apply and records:
-            carry(records, home, ledger)
+        with index_lock(home) if args.apply else contextlib.nullcontext():
+            ledger = load_ledger(home)
+            records, skipped, unreadable = collect(root, args.home, args.pattern)
+            classify(records, home, ledger, args.recarry)
+            for name, why in skipped:
+                print("skip      %s: %s" % (name, why))
+            for line in unreadable:
+                print("FAILED: cannot read %s. Fix access and run again" % line, file=sys.stderr)
+            for r in records:
+                arrow = "" if r["dest"] == r["file"] else "  -> " + r["dest"]
+                print("%-9s %s/%s%s" % (r["status"], r["project"], r["file"], arrow))
+            todo = [r for r in records if r["status"] in ("NEW", "DIFFERENT", "CLASH")]
+            human = [r for r in records if r["status"] in ("DIFFERENT", "CLASH", "PARKED")]
+            if args.apply and records:
+                carry(records, home, ledger)
     except (ToolError, OSError) as err:
         print("FAILED: %s" % err, file=sys.stderr)
         return 1

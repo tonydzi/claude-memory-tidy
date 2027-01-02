@@ -36,6 +36,7 @@ Exit: 0 done or nothing to do / 1 error / 2 --report found unsigned notes, or a 
 In --hook mode only 0 and 1 are used: Claude Code shows 1 as a failed hook and carries on.
 """
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -43,7 +44,8 @@ import shutil
 import sys
 import time
 
-from memory_common import (ArgParser, ToolError, backup_root, utf8_output, write_bytes_atomic)
+from memory_common import (ArgParser, ToolError, backup_root, index_lock, is_shelf_name,
+                           utf8_output, write_bytes_atomic)
 from memory_harvest import is_record
 
 FRONT_RE = re.compile(r"\A(\ufeff?---[ \t]*\r?\n)(?!---[ \t]*\r?\n)(.*?)(\r?\n---[ \t]*(?:\r?\n|\Z))", re.S)
@@ -90,6 +92,12 @@ def signed_text(text, new_fields):
 
 def stamp(path, agent, model, session, apply):
     """Sign one note. -> what happened, as a short word. Raises ToolError with the reason."""
+    folder, name = os.path.split(os.path.abspath(path))
+    with index_lock(folder) if apply and is_shelf_name(name) else contextlib.nullcontext():
+        return stamp_locked(path, agent, model, session, apply)
+
+
+def stamp_locked(path, agent, model, session, apply):
     for value in (agent, model) + ((session,) if session else ()):
         if not VALUE_RE.match(value):
             raise ToolError("%r is not usable as a field value" % value)

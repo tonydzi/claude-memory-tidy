@@ -23,6 +23,7 @@
   count any more, so the guard may report orphans it used to miss.
 
 ### Fixed
+- All shelf writers now share the fold lock to prevent lost index entries (Murtuza Chawala).
 - `memory_vcs.py snapshot --all` and `memory_harvest.py`: one locked folder or note is named and no longer
   stops the rest. Exit code 1.
 - `memory_fold.py`: a note with a capital letter in its file name was not folded.

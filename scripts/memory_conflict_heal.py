@@ -24,14 +24,15 @@ Backups: the folder printed at the end (env MEMORY_TIDY_BACKUP changes it).
 Exit: 0 nothing left to do / 2 something is waiting (a preview with work, or NEEDS YOU) / 1 error.
 """
 import argparse
+import contextlib
 import os
 import re
 import shutil
 import sys
 import time
 
-from memory_common import (SHELVES, ArgParser, ToolError, append_lines, backup_root,
-                           covered_notes, link_targets, owned_dirs, utf8_output)
+from memory_common import (SHELVES, ArgParser, ToolError, append_lines_locked, backup_root,
+                           covered_notes, index_lock, link_targets, owned_dirs, utf8_output)
 
 CONFLICT_RE = re.compile(r"^(?P<stem>.+?)\.sync-conflict-(?P<stamp>\d{8}-\d{6})[^.]*\.md$")
 SHOW = 8        # lines of a disputed copy to print
@@ -138,7 +139,7 @@ class Healer:
         self.waiting += len(dead) + len(prose)
         if add and self.apply:
             self.keep(original)
-            append_lines(self.path(original), add)
+            append_lines_locked(self.path(original), add)
         elif add:
             self.waiting += 1
         return not dead and not prose
@@ -156,6 +157,11 @@ class Healer:
 
     def run(self):
         """Handle every conflict copy of the folder and return how much is still waiting."""
+        with index_lock(self.folder) if self.apply else contextlib.nullcontext():
+            return self.run_locked()
+
+    def run_locked(self):
+        """Resolve conflicts while holding the shared fold lock for apply."""
         groups = find_copies(self.folder)
         print("[%s] %d conflict copy(ies)" % (self.folder, sum(map(len, groups.values()))))
         # Notes come back before indexes are merged, or their pointers would look dead.

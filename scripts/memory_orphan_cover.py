@@ -24,9 +24,9 @@ Usage:  python3 memory_orphan_cover.py [--dry-run] [--index <MEMORY.md>]
         An unknown flag is refused before anything is written: `--dryrun` must not run for real.
 Exit:   0 covered / 0 nothing to do, 1 on error.
 """
-import io, os, re, sys, subprocess, datetime
+import io, os, re, sys, subprocess, datetime, contextlib
 
-from memory_common import covered_notes, link_targets
+from memory_common import ToolError, covered_notes, index_lock, link_targets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_LINE = 150
@@ -137,6 +137,11 @@ def orphans_of(index_path):
 
 
 def cover(index_path, dry):
+    with index_lock(os.path.dirname(index_path)) if not dry else contextlib.nullcontext():
+        return cover_locked(index_path, dry)
+
+
+def cover_locked(index_path, dry):
     mem_dir = os.path.dirname(index_path)
     orph = orphans_of(index_path)
     proj = os.path.basename(os.path.dirname(mem_dir))
@@ -187,7 +192,11 @@ def main():
         return 1
     total = 0
     for t in targets:
-        total += cover(t, dry)
+        try:
+            total += cover(t, dry)
+        except (ToolError, OSError) as err:
+            print("FAILED: %s" % err, file=sys.stderr)
+            return 1
     print(("dry-run: would cover %d" if dry else "covered %d") % total)
     return 0
 

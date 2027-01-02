@@ -44,7 +44,8 @@ with tempfile.TemporaryDirectory(prefix="mheal-") as tmp:
           "- [Backup](backup-job.md) — nightly\r\n- [Lost](lost.md) — only a copy\r\n", now)
     check("a vanished note returns from its newest copy", read(mem, "lost.md") == b"newer\nolder\n")
     check("no copy is deleted", all(os.path.exists(os.path.join(mem, f)) for f in before))
-    saved = [os.path.join(d, f) for d, _, fs in os.walk(env["MEMORY_TIDY_BACKUP"]) for f in fs]
+    saved = [os.path.join(d, f) for d, _, fs in os.walk(env["MEMORY_TIDY_BACKUP"])
+             for f in fs if not f.startswith("lock-")]
     check("the backup holds the index as it was before the first merge",
           [read(p) for p in saved] == [index], saved)
     rc, out = run("memory_conflict_heal.py", "--dir", mem, "--apply", **env)
